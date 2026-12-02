@@ -30,6 +30,14 @@
   .msg { margin-top: 6px; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
   .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); } .msg.wait { color: var(--wait); }
   #conn-msg { margin: 0 0 8px; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset:disabled { opacity: .5; }
+  label.inline, h2 label.inline { display: flex; align-items: center; gap: 6px; margin: 0; color: inherit; font-size: inherit; text-transform: inherit; }
+  .check { display: flex; align-items: flex-end; flex: 0 0 auto !important; padding-bottom: 6px; }
+  .check label { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--text); }
+  .color { flex: 0 0 64px !important; }
+  input[type=color] { width: 100%; height: 29px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+  input[type=range] { width: 100%; }
   .state { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
   .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--off); flex: none; }
   .state[data-state="live"]::before { background: var(--ok); }
@@ -61,7 +69,84 @@
   <div class="msg" id="box-msg"></div>
 </section>
 
-<div id="editor"></div>
+<div id="editor">
+<fieldset disabled>
+<section>
+  <h2>Text</h2>
+  <label for="s-fontFamily">Font</label>
+  <input id="s-fontFamily" type="text" list="fonts" data-key="fontFamily" data-on="change" spellcheck="false">
+  <datalist id="fonts">
+    <option value="Helvetica Neue"><option value="Arial"><option value="Avenir Next"><option value="Futura">
+    <option value="Gill Sans"><option value="Verdana"><option value="Tahoma"><option value="Trebuchet MS">
+    <option value="Georgia"><option value="Menlo"><option value="SF Pro Display"><option value="Roboto">
+  </datalist>
+  <div class="row">
+    <div><label for="s-fontSize">Size (px)</label><input id="s-fontSize" type="number" min="12" max="200" data-key="fontSize" data-type="number"></div>
+    <div class="color"><label for="s-color">Colour</label><input id="s-color" type="color" data-key="color"></div>
+    <div class="check"><label><input id="s-bold" type="checkbox" data-key="bold" data-type="bool"> Bold</label></div>
+  </div>
+</section>
+
+<section>
+  <h2>Outline</h2>
+  <div class="row">
+    <div><label for="s-outlineWidth">Width (px, 0 = off)</label><input id="s-outlineWidth" type="number" min="0" max="20" data-key="outlineWidth" data-type="number"></div>
+    <div class="color"><label for="s-outlineColor">Colour</label><input id="s-outlineColor" type="color" data-key="outlineColor"></div>
+  </div>
+</section>
+
+<section>
+  <h2><label class="inline"><input id="s-shadowOn" type="checkbox" data-key="shadowOn" data-type="bool"> Shadow</label></h2>
+  <div class="row">
+    <div class="color"><label for="s-shadowColor">Colour</label><input id="s-shadowColor" type="color" data-key="shadowColor"></div>
+    <div><label for="s-shadowBlur">Blur</label><input id="s-shadowBlur" type="number" min="0" max="50" data-key="shadowBlur" data-type="number"></div>
+    <div><label for="s-shadowX">Right</label><input id="s-shadowX" type="number" min="-50" max="50" data-key="shadowX" data-type="number"></div>
+    <div><label for="s-shadowY">Down</label><input id="s-shadowY" type="number" min="-50" max="50" data-key="shadowY" data-type="number"></div>
+  </div>
+</section>
+
+<section>
+  <h2><label class="inline"><input id="s-bgOn" type="checkbox" data-key="bgOn" data-type="bool"> Background</label></h2>
+  <div class="row">
+    <div class="color"><label for="s-bgColor">Colour</label><input id="s-bgColor" type="color" data-key="bgColor"></div>
+    <div><label for="s-bgRadius">Corners (px)</label><input id="s-bgRadius" type="number" min="0" max="200" data-key="bgRadius" data-type="number"></div>
+  </div>
+  <label for="s-bgOpacity">Opacity <span id="bgOpacity-out"></span></label>
+  <input id="s-bgOpacity" type="range" min="0" max="100" step="1" data-key="bgOpacity" data-type="percent">
+</section>
+
+<section>
+  <h2>Layout</h2>
+  <div class="row">
+    <div><label for="s-padding">Padding (px)</label><input id="s-padding" type="number" min="0" max="200" data-key="padding" data-type="number"></div>
+    <div><label for="s-lineHeight">Line spacing</label><input id="s-lineHeight" type="number" min="0.8" max="3" step="0.05" data-key="lineHeight" data-type="number"></div>
+    <div><label for="s-align">Align</label>
+      <select id="s-align" data-key="align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div>
+  </div>
+</section>
+
+<section>
+  <h2>Captions</h2>
+  <label for="s-source">Source</label>
+  <select id="s-source" data-key="source"><option value="streamtext">StreamText event</option><option value="demo">Practice feed</option></select>
+  <div id="row-event"><label for="s-event">Event name</label><input id="s-event" type="text" data-key="event" data-on="change" spellcheck="false"></div>
+  <div id="row-practice"><label class="inline"><input id="s-practiceClosed" type="checkbox" data-key="practiceClosed" data-type="bool"> Pretend the event is closed (box hides)</label></div>
+  <details id="advanced"><summary>Advanced</summary>
+    <label for="s-server">Feed server (blank = StreamText)</label>
+    <input id="s-server" type="text" data-key="server" data-on="change" placeholder="https://www.streamtext.net" spellcheck="false">
+  </details>
+</section>
+
+<section>
+  <h2>Copy style</h2>
+  <div class="row">
+    <div><select id="copy-from" aria-label="Copy style from"></select></div>
+    <div style="flex:0 0 auto"><button id="btn-copy" class="secondary" style="margin-top:0">Copy</button></div>
+  </div>
+  <p class="hint">Copies the look (font, colours, outline, shadow, background, layout). The event and feed stay as they are.</p>
+</section>
+</fieldset>
+</div>
 
 <script src="js/sha256.js"></script>
 <script src="js/obs-ws.js"></script>

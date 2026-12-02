@@ -39,6 +39,7 @@
   function setButtons() {
     $('btn-refresh').disabled = !connected();
     $('btn-add').disabled = !connected() || !boxPath;
+    setEditorEnabled();
   }
 
   // ---- connection ---------------------------------------------------------
@@ -207,6 +208,8 @@
     if (want === pendingSelect) pendingSelect = null;
     sel.value = want || '';
     setSelected(want);
+    renderCopyFrom();
+    setEditorEnabled();
   }
 
   function setSelected(uuid) {
@@ -268,6 +271,117 @@
       setMsg('box-msg', 'Could not add a box: ' + (err && err.message), 'bad');
     }).then(setButtons);
   }
+
+  // ---- style editor -------------------------------------------------------
+
+  var fields = Array.prototype.slice.call(root.document.querySelectorAll('#editor [data-key]'));
+  var pending = null;   // { uuid, settings } waiting for the debounce
+  var saveTimer = null;
+
+  function boxSettings(b) { return STO.normalizeSettings(b && b.settings[KEY]); }
+
+  function setEditorEnabled() {
+    root.document.querySelector('#editor fieldset').disabled = !(connected() && boxByUuid(selected));
+  }
+
+  function updateEditorView(s) {
+    $('row-event').hidden = s.source !== 'streamtext';
+    $('row-practice').hidden = s.source !== 'demo';
+    $('bgOpacity-out').textContent = Math.round(s.bgOpacity * 100) + '%';
+  }
+
+  function fillEditor() {
+    var s = boxSettings(boxByUuid(selected));
+    fields.forEach(function (el) {
+      var v = s[el.dataset.key];
+      if (el.dataset.type === 'bool') el.checked = !!v;
+      else if (el.dataset.type === 'percent') el.value = String(Math.round(v * 100));
+      else el.value = String(v);
+    });
+    updateEditorView(s);
+    renderCopyFrom();
+    setEditorEnabled();
+  }
+
+  // The controls over the box's current settings. A half-typed number
+  // (empty field) keeps the current value.
+  function readEditor(base) {
+    var raw = Object.assign({}, base);
+    fields.forEach(function (el) {
+      var k = el.dataset.key, type = el.dataset.type;
+      if (type === 'bool') raw[k] = el.checked;
+      else if (type === 'number' || type === 'percent') {
+        var n = parseFloat(el.value);
+        if (isFinite(n)) raw[k] = type === 'percent' ? n / 100 : n;
+      } else raw[k] = el.value;
+    });
+    return raw;
+  }
+
+  function queueSave(b, next) {
+    if (pending && pending.uuid !== b.inputUuid) flushSave();
+    next.rev = Math.max(Date.now(), boxSettings(b).rev + 1);
+    b.settings[KEY] = next;
+    updateEditorView(next);
+    pending = { uuid: b.inputUuid, settings: next };
+    if (saveTimer) root.clearTimeout(saveTimer);
+    saveTimer = root.setTimeout(flushSave, 100);
+  }
+
+  function flushSave() {
+    if (saveTimer) { root.clearTimeout(saveTimer); saveTimer = null; }
+    var p = pending;
+    pending = null;
+    if (!p) return;
+    if (!connected()) { setMsg('box-msg', 'Not connected to OBS, so that change wasn’t saved.', 'bad'); return; }
+    var patch = {};
+    patch[KEY] = p.settings;
+    obs.call('SetInputSettings', { inputUuid: p.uuid, inputSettings: patch }).catch(function (err) {
+      setMsg('box-msg', 'Could not save the style: ' + (err && err.message), 'bad');
+    });
+    obs.call('BroadcastCustomEvent', { eventData: { type: 'caption-style', box: p.uuid, settings: p.settings } }).catch(function () {});
+  }
+
+  function onEdit() {
+    var b = boxByUuid(selected);
+    if (!b) return;
+    queueSave(b, STO.normalizeSettings(readEditor(boxSettings(b))));
+  }
+
+  function renderCopyFrom() {
+    var sel = $('copy-from');
+    var others = boxes.filter(function (b) { return b.inputUuid !== selected; });
+    var keep = sel.value;
+    sel.textContent = '';
+    if (!others.length) {
+      var none = root.document.createElement('option');
+      none.value = '';
+      none.textContent = 'No other boxes';
+      sel.appendChild(none);
+    }
+    others.forEach(function (b) {
+      var o = root.document.createElement('option');
+      o.value = b.inputUuid;
+      o.textContent = 'From ' + b.inputName;
+      sel.appendChild(o);
+    });
+    if (keep && boxByUuid(keep) && keep !== selected) sel.value = keep;
+    $('btn-copy').disabled = !others.length;
+  }
+
+  function copyStyle() {
+    var from = boxByUuid($('copy-from').value), to = boxByUuid(selected);
+    if (!from || !to) return;
+    queueSave(to, STO.normalizeSettings(STO.copyStyle(boxSettings(from), boxSettings(to))));
+    fillEditor();
+    setMsg('box-msg', 'Copied the style of “' + from.inputName + '”.', 'ok');
+  }
+
+  fields.forEach(function (el) {
+    el.addEventListener(el.dataset.on === 'change' ? 'change' : 'input', onEdit);
+  });
+  $('btn-copy').addEventListener('click', copyStyle);
+  selectListeners.push(function () { flushSave(); fillEditor(); });
 
   // ---- start --------------------------------------------------------------
 

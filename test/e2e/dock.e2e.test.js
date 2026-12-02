@@ -152,3 +152,113 @@ test('caption dock served over http cannot add boxes', async (t) => {
   assert.equal(await page.$eval('#btn-add', (b) => b.disabled), true);
   assert.match(await page.textContent('#box-msg'), /file/i);
 });
+
+test('caption dock style editor', async (t) => {
+  const state = {
+    inputs: [
+      { inputName: 'Lower third', inputUuid: 'c1', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', wctcCaptions: { event: 'WCTC', fontSize: 48, rev: 1 } } },
+      { inputName: 'Full screen', inputUuid: 'c2', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', wctcCaptions: { event: 'GRAD', fontSize: 30, color: '#00ff00', bgOn: true, rev: 2 } } },
+    ],
+    scenes: { Main: [{ sceneItemId: 1, sourceName: 'Lower third', sourceUuid: 'c1' }, { sceneItemId: 2, sourceName: 'Full screen', sourceUuid: 'c2' }] },
+  };
+  const obs = await startFakeObs(state);
+  const browser = await chromium.launch();
+  const watcher = new ObsWs({ url: `ws://127.0.0.1:${obs.port}`, eventSubscriptions: EventSub.All, WebSocketImpl: WebSocket });
+  await watcher.connect();
+  const styles = [];
+  watcher.on('CustomEvent', (d) => { if (d.type === 'caption-style') styles.push(d); });
+  t.after(async () => { watcher.close(); await browser.close(); await obs.close(); });
+  const context = await browser.newContext();
+  const { page, errors } = await openDock(context);
+  const settingsWrites = () => obs.state.requests.filter((r) => r.type === 'SetInputSettings' && r.data.inputSettings.wctcCaptions && !r.data.inputSettings.css);
+  const set = async (id, value) => { await page.fill(id, String(value)); };
+
+  await page.fill('#port', String(obs.port));
+  await page.click('#btn-connect');
+  await page.waitForFunction(() => window.STO_DOCK.current() && !document.querySelector('#editor fieldset').disabled, null, { timeout: 5000 });
+  await page.evaluate(() => window.STO_DOCK.selectBox('c1'));
+  await sleep(400);
+
+  await t.test('changes are saved once, after a short pause, and sent to the box', async () => {
+    const before = settingsWrites().length;
+    assert.equal(await page.inputValue('#s-fontSize'), '48');
+    await set('#s-fontSize', 64);
+    await set('#s-color', '#ff0000');
+    await sleep(500);
+    const writes = settingsWrites().slice(before);
+    assert.equal(writes.length, 1);
+    const s = writes[0].data.inputSettings.wctcCaptions;
+    assert.equal(writes[0].data.inputUuid, 'c1');
+    assert.equal(s.fontSize, 64);
+    assert.equal(s.color, '#ff0000');
+    assert.ok(s.rev > 1);
+    const ev = styles[styles.length - 1];
+    assert.equal(ev.box, 'c1');
+    assert.equal(ev.settings.fontSize, 64);
+    assert.equal(ev.settings.rev, s.rev);
+  });
+
+  await t.test('switching boxes shows that box and sends nothing', async () => {
+    const before = settingsWrites().length;
+    await page.selectOption('#box-select', 'c2');
+    assert.equal(await page.inputValue('#s-fontSize'), '30');
+    assert.equal(await page.inputValue('#s-event'), 'GRAD');
+    assert.equal(await page.inputValue('#s-color'), '#00ff00');
+    assert.equal(await page.isChecked('#s-bgOn'), true);
+    await sleep(400);
+    assert.equal(settingsWrites().length, before);
+  });
+
+  await t.test('copy style from another box keeps this box\'s event', async () => {
+    await page.selectOption('#copy-from', 'c1');
+    await page.click('#btn-copy');
+    await sleep(400);
+    const s = obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions;
+    assert.equal(s.fontSize, 64);
+    assert.equal(s.color, '#ff0000');
+    assert.equal(s.bgOn, false);
+    assert.equal(s.event, 'GRAD');
+    assert.equal(await page.inputValue('#s-fontSize'), '64');
+  });
+
+  await t.test('choosing the practice feed sets source demo', async () => {
+    await page.selectOption('#s-source', 'demo');
+    await sleep(400);
+    assert.equal(obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions.source, 'demo');
+    assert.ok(await page.isVisible('#s-practiceClosed'));
+  });
+
+  await t.test('background opacity is a percentage', async () => {
+    await page.fill('#s-bgOpacity', '25');
+    await sleep(400);
+    assert.equal(obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions.bgOpacity, 0.25);
+  });
+
+  assert.deepEqual(errors, []);
+});
+
+test('dock and caption box together: a style change shows on the box', async (t) => {
+  const { startMockServer } = require('../../mock/server');
+  const mock = await startMockServer({ wordsPerSecond: 10 });
+  const state = {
+    inputs: [{ inputName: 'Captions', inputUuid: 'c1', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', wctcCaptions: { server: mock.url, event: 'WCTC', bgOn: true } } }],
+    scenes: { Main: [{ sceneItemId: 1, sourceName: 'Captions', sourceUuid: 'c1' }] },
+  };
+  const obs = await startFakeObs(state);
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await obs.close(); await mock.close(); });
+  const context = await browser.newContext();
+  const box = await context.newPage();
+  await box.setViewportSize({ width: 1280, height: 200 });
+  await box.goto(`${mock.url}/overlay/captions.html?box=c1&port=${obs.port}`);
+  const dock = await context.newPage();
+  await dock.setViewportSize({ width: 340, height: 1100 });
+  await dock.goto(`${mock.url}/overlay/dock.html`);
+  await dock.fill('#port', String(obs.port));
+  await dock.click('#btn-connect');
+  await dock.waitForFunction(() => !document.querySelector('#editor fieldset').disabled, null, { timeout: 5000 });
+  await dock.waitForFunction(() => document.querySelector('#box-state').dataset.state === 'live', null, { timeout: 8000 });
+  await dock.fill('#s-fontSize', '72');
+  await box.waitForFunction(() => getComputedStyle(document.querySelector('#text')).fontSize === '72px', null, { timeout: 3000 });
+  if (process.env.DOCK_SCREENSHOT) await dock.screenshot({ path: process.env.DOCK_SCREENSHOT, fullPage: true });
+});
