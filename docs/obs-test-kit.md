@@ -6,7 +6,7 @@ Nothing here needs a live StreamText event: the test box plays its own practice 
 
 ## 1. Get the files
 
-1. On GitHub, open the `streamtext-obs` repository and switch to the branch **`claude/gifted-cannon-ixc0cg`**.
+1. On GitHub, open the `streamtext-obs` repository (the **main** branch).
 2. **Code → Download ZIP.**
 3. Unzip it, rename the folder to **`streamtext-obs`**, and move it into your **Documents** folder.
 
