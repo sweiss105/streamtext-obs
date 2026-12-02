@@ -140,6 +140,22 @@ class FakeObs {
         return { obsVersion: '33.0.3-fake', obsWebSocketVersion: '5.5.4-fake', rpcVersion: 1, platform: 'test' };
       case 'GetInputList':
         return { inputs: this.state.inputs.filter((i) => !data.inputKind || i.inputKind === data.inputKind).map((i) => ({ inputName: i.inputName, inputUuid: i.inputUuid, inputKind: i.inputKind })) };
+      case 'GetInputDefaultSettings':
+        if (data.inputKind !== 'browser_source') fail('Unknown input kind', 605);
+        return { defaultInputSettings: { width: 800, height: 600, fps: 30, is_local_file: false, url: 'https://obsproject.com/browser-source', css: 'body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }', shutdown: false, restart_when_active: false } };
+      case 'GetCurrentProgramScene':
+        return { sceneName: Object.keys(this.state.scenes)[0] || null, currentProgramSceneName: Object.keys(this.state.scenes)[0] || null };
+      case 'GetCurrentPreviewScene':
+        fail('Studio mode is not active.', 506);
+        break;
+      case 'CreateInput': {
+        const uuid = 'created-' + (this.state.inputs.length + 1);
+        this.state.inputs.push({ inputName: data.inputName, inputUuid: uuid, inputKind: data.inputKind, inputSettings: { ...(data.inputSettings || {}) } });
+        const items = this.state.scenes[data.sceneName] || (this.state.scenes[data.sceneName] = []);
+        const id = 100 + items.length;
+        items.push({ sceneItemId: id, sourceName: data.inputName, sourceUuid: uuid, isGroup: false, sceneItemTransform: { sourceWidth: (data.inputSettings || {}).width || 800, sourceHeight: (data.inputSettings || {}).height || 600, scaleX: 1, scaleY: 1, boundsType: 'OBS_BOUNDS_NONE' } });
+        return { inputUuid: uuid, sceneItemId: id };
+      }
       case 'GetInputSettings': {
         const i = this.findInput(data);
         return { inputSettings: structuredClone(i.inputSettings), inputKind: i.inputKind };

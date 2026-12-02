@@ -86,6 +86,16 @@ test('fake obs: auth, requests and events', async (t) => {
     a.close();
   });
 
+  await t.test('GetInputDefaultSettings returns browser source defaults', async () => {
+    const a = client(obs.port, 'p&ss');
+    await a.connect();
+    const { defaultInputSettings } = await a.call('GetInputDefaultSettings', { inputKind: 'browser_source' });
+    assert.equal(defaultInputSettings.width, 800);
+    assert.equal(defaultInputSettings.height, 600);
+    assert.match(defaultInputSettings.css, /background-color: rgba\(0, 0, 0, 0\)/);
+    a.close();
+  });
+
   await t.test('unknown request rejects with 204', async () => {
     const a = client(obs.port, 'p&ss');
     await a.connect();

@@ -62,3 +62,33 @@ test('buildBoxUrls escapes # in the path of the file URL', () => {
   const urls = buildBoxUrls('/Users/s/Show #2/kit-box.html', { box: 'u', pw: 'p', port: 4455 });
   assert.equal(urls.fileUrlWithQuery, 'file:///Users/s/Show%20%232/kit-box.html?box=u&pw=p&port=4455');
 });
+
+const { fitFromTransform, buildReport, CHECKS } = require('../test-kit/kit-shared');
+
+test('fitFromTransform turns a stretch into a new size at scale 1', () => {
+  assert.deepEqual(fitFromTransform({ sourceWidth: 1920, sourceHeight: 200, scaleX: 0.5, scaleY: 1.5 }), { width: 960, height: 300, scaleX: 1, scaleY: 1 });
+});
+
+test('fitFromTransform ignores scale 1 and tiny rounding noise', () => {
+  assert.equal(fitFromTransform({ sourceWidth: 1920, sourceHeight: 200, scaleX: 1, scaleY: 1 }), null);
+  assert.equal(fitFromTransform({ sourceWidth: 1920, sourceHeight: 200, scaleX: 1.0004, scaleY: 0.9997 }), null);
+});
+
+test('fitFromTransform keeps a flip', () => {
+  assert.deepEqual(fitFromTransform({ sourceWidth: 1920, sourceHeight: 200, scaleX: -0.5, scaleY: 1 }), { width: 960, height: 200, scaleX: -1, scaleY: 1 });
+});
+
+test('buildReport lists every check, marking missing ones NOT RUN', () => {
+  const report = buildReport({
+    checks: { 1: { status: 'PASS', detail: 'HTTP 404 "Event not found"' }, 5: { status: 'FAIL', detail: 'no event' } },
+    env: { obsVersion: '33.0.3', obsWebSocketVersion: '5.5.4', dockProtocol: 'file:', boxOrigins: ['http://absolute'] },
+  });
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) assert.match(report, new RegExp('\\] ' + n + '\\. '));
+  assert.match(report, /\[PASS\] 1\. .*HTTP 404/);
+  assert.match(report, /\[FAIL\] 5\. .*no event/);
+  assert.match(report, /\[NOT RUN\] 2\. /);
+  assert.match(report, /OBS 33\.0\.3/);
+  assert.match(report, /http:\/\/absolute/);
+  assert.equal(CHECKS.length >= 8, true);
+  for (const c of CHECKS) assert.match(report, new RegExp('\\] ' + c.id + '\\. '));
+});

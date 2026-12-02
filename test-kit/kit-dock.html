@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caption Test Kit</title>
+<style>
+  :root {
+    --bg: #1d1f26; --panel: #272a33; --line: #3a3e4a; --text: #e8e9ee; --muted: #9aa0ad;
+    --accent: #4f8cff; --ok: #3ecf74; --bad: #ff6b6b; --wait: #f4c152;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; padding: 10px; min-width: 280px; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  h2 { font-size: 13px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
+  p.hint { color: var(--muted); margin: 4px 0 8px; }
+  label { display: block; color: var(--muted); margin: 6px 0 2px; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font: inherit;
+  }
+  textarea { font-family: ui-monospace, Menlo, monospace; font-size: 11px; height: 190px; resize: vertical; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 5px; padding: 6px 10px; font: inherit; font-weight: 600; cursor: pointer; margin: 6px 6px 0 0;
+  }
+  button.secondary { background: #3a3f4d; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .chip { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 9px; background: #3a3f4d; color: var(--muted); }
+  .chip.PASS { background: rgba(62,207,116,.18); color: var(--ok); }
+  .chip.FAIL { background: rgba(255,107,107,.18); color: var(--bad); }
+  .chip.RUNNING { background: rgba(244,193,82,.18); color: var(--wait); }
+  .msg { margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  .log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); max-height: 140px; overflow: auto; margin-top: 6px; }
+  .box-line { padding: 4px 0; border-top: 1px solid var(--line); } .box-line:first-child { border-top: 0; }
+  .checks label { display: flex; gap: 6px; align-items: center; color: var(--text); margin: 3px 0; }
+</style>
+</head>
+<body>
+<h1>Caption test kit</h1>
+
+<section id="sec-connect">
+  <h2>1 · Connect to OBS <span class="chip" id="chip-3">NOT RUN</span></h2>
+  <div class="row">
+    <div><label for="port">Port</label><input id="port" type="number" value="4455"></div>
+    <div><label for="password">Password</label><input id="password" type="password" autocomplete="off"></div>
+  </div>
+  <button id="btn-connect">Connect</button>
+  <div class="msg" id="connect-msg"></div>
+</section>
+
+<section>
+  <h2>2 · Kit boxes</h2>
+  <p class="hint">A box shows up here once it's added to a scene. Pick the one to test.</p>
+  <select id="box-select"></select>
+  <div id="box-list" class="log"></div>
+  <button id="btn-refresh" class="secondary" disabled>Refresh</button>
+  <button id="btn-add" class="secondary" disabled>Add kit box to current scene</button>
+  <div class="msg" id="box-msg"></div>
+</section>
+
+<section>
+  <h2>3 · Identity tests <span class="chip" id="chip-4">NOT RUN</span></h2>
+  <p class="hint">Tries three ways for the box to learn which source it is. The box reloads a few times (about 30 s).</p>
+  <button id="btn-identity" disabled>Run identity tests</button>
+  <div class="msg" id="identity-msg"></div>
+</section>
+
+<section>
+  <h2>4 · Live update <span class="chip" id="chip-5">NOT RUN</span></h2>
+  <p class="hint">Changes the box's caption colour without reloading it.</p>
+  <button id="btn-color" disabled>Change colour</button>
+  <div class="msg" id="color-msg"></div>
+</section>
+
+<section>
+  <h2>5 · Resize <span class="chip" id="chip-7">NOT RUN</span></h2>
+  <p class="hint">Makes the box 200 px wider and 40 px taller, then puts it back.</p>
+  <button id="btn-resize" disabled>Resize test</button>
+  <div class="msg" id="resize-msg"></div>
+</section>
+
+<section>
+  <h2>6 · Drag to resize <span class="chip" id="chip-9">NOT RUN</span></h2>
+  <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="autofit" checked> Re-wrap after dragging handles</label>
+  <p class="hint">Drag a kit box's resize handles on the canvas and let go. The text should re-wrap instead of stretching.</p>
+  <div class="log" id="fit-log"></div>
+</section>
+
+<section>
+  <h2>7 · Canvas selection <span class="chip" id="chip-6">NOT RUN</span></h2>
+  <p class="hint">Click each of these on the canvas: the kit box in a scene, a kit box inside a group, and a scene nested inside another scene.</p>
+  <div class="checks">
+    <label><input type="checkbox" id="sel-direct" disabled> Kit box directly in a scene</label>
+    <label><input type="checkbox" id="sel-group" disabled> Kit box inside a group</label>
+    <label><input type="checkbox" id="sel-nested" disabled> Nested scene</label>
+  </div>
+  <div class="log" id="sel-log"></div>
+</section>
+
+<section>
+  <h2>8 · Dock keeps running <span class="chip" id="chip-8">NOT RUN</span></h2>
+  <p class="hint">Close this dock, wait 10 seconds and watch the box's "Dock heartbeat" line, then reopen the dock (Docks menu). Did the heartbeat keep saying "0–2 s ago" while the dock was closed?</p>
+  <button id="btn-hb-yes" class="secondary">Yes, kept running</button>
+  <button id="btn-hb-no" class="secondary">No, it stopped</button>
+</section>
+
+<section>
+  <h2>9 · Report</h2>
+  <p class="hint">Copy this and paste it into the chat.</p>
+  <textarea id="report" readonly></textarea>
+  <button id="btn-copy">Copy</button>
+  <span class="msg" id="copy-msg"></span>
+</section>
+
+<script src="../overlay/js/sha256.js"></script>
+<script src="../overlay/js/obs-ws.js"></script>
+<script src="kit-shared.js"></script>
+<script src="kit-dock.js"></script>
+</body>
+</html>
