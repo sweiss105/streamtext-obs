@@ -52,12 +52,13 @@
   function connect(manual) {
     if (retryTimer) { root.clearTimeout(retryTimer); retryTimer = null; }
     var saved = load();
+  if (saved.rewrap === false) $('rewrap').checked = false;
     var port = parseInt($('port').value, 10);
     if (!(port > 0 && port < 65536)) port = STO.DEFAULT_PORT;
     var typed = $('password').value;
     var pw = typed || saved.pw || '';
     if (obs) { var old = obs; obs = null; try { old.close(); } catch (e) { /* ignore */ } }
-    var client = new STO.ObsWs({ url: 'ws://127.0.0.1:' + port, password: pw, eventSubscriptions: STO.EventSub.All });
+    var client = new STO.ObsWs({ url: 'ws://127.0.0.1:' + port, password: pw, eventSubscriptions: STO.EventSub.All | STO.EventSub.SceneItemTransformChanged });
     obs = client;
     if (manual || !everConnected) setMsg('conn-msg', 'Connecting…', 'wait');
     setButtons();
@@ -77,6 +78,8 @@
     ['InputCreated', 'InputRemoved', 'InputNameChanged', 'SceneItemCreated', 'SceneItemRemoved'].forEach(function (ev) {
       client.on(ev, scheduleRefresh);
     });
+    client.on('SceneItemSelected', function (d) { onItemSelected(client, d); });
+    client.on('SceneItemTransformChanged', function (d) { onTransform(client, d); });
     hooks.forEach(function (h) { if (h.onClient) h.onClient(client); });
 
     client.connect().then(function () {
@@ -217,6 +220,8 @@
     selected = uuid;
     if ($('box-select').value !== (uuid || '')) $('box-select').value = uuid || '';
     renderState();
+    var b = boxByUuid(uuid);
+    $('shared-note').textContent = b && b.scenes.length > 1 ? 'Used in ' + b.scenes.length + ' scenes: its size changes everywhere.' : '';
     if (changed) selectListeners.forEach(function (fn) { fn(boxByUuid(uuid)); });
   }
 
@@ -382,6 +387,105 @@
   });
   $('btn-copy').addEventListener('click', copyStyle);
   selectListeners.push(function () { flushSave(); fillEditor(); });
+
+  // ---- canvas: follow selection, re-wrap after resizing --------------------
+
+  // Find a scene item in a scene, or in a group (GetSceneItemList fails on groups).
+  function itemsOf(client, sceneName) {
+    return client.call('GetSceneItemList', { sceneName: sceneName }).catch(function () {
+      return client.call('GetGroupSceneItemList', { sceneName: sceneName });
+    }).then(function (r) { return r.sceneItems || []; });
+  }
+
+  function findItem(client, sceneName, sceneItemId) {
+    return itemsOf(client, sceneName).then(function (items) {
+      for (var i = 0; i < items.length; i++) if (items[i].sceneItemId === sceneItemId) return items[i];
+      return null;
+    });
+  }
+
+  // Is this source a caption box? Asked fresh each time: a source can become one.
+  function isBox(client, uuid) {
+    if (!uuid) return Promise.resolve(false);
+    return client.call('GetInputSettings', { inputUuid: uuid }).then(function (r) {
+      return STO.isCaptionBoxSettings(r.inputSettings);
+    }, function () { return false; });
+  }
+
+  function selectFromCanvas(uuid, hint) {
+    setMsg('canvas-msg', hint || '', hint ? 'wait' : '');
+    if (boxByUuid(uuid)) { setSelected(uuid); return; }
+    pendingSelect = uuid;
+    refresh();
+  }
+
+  // Caption boxes directly in a scene or in its groups (not deeper scenes).
+  function boxesInScene(client, sceneName) {
+    return itemsOf(client, sceneName).then(function (items) {
+      return Promise.all(items.map(function (it) {
+        if (it.isGroup) {
+          return client.call('GetGroupSceneItemList', { sceneName: it.sourceName }).then(function (g) {
+            return Promise.all((g.sceneItems || []).map(function (gi) { return isBox(client, gi.sourceUuid).then(function (y) { return y ? gi.sourceUuid : null; }); }));
+          }, function () { return []; });
+        }
+        return isBox(client, it.sourceUuid).then(function (y) { return y ? [it.sourceUuid] : []; });
+      }));
+    }).then(function (lists) {
+      var out = [];
+      lists.forEach(function (l) { l.forEach(function (u) { if (u && out.indexOf(u) < 0) out.push(u); }); });
+      return out;
+    });
+  }
+
+  function onItemSelected(client, d) {
+    if (!d || d.sceneItemId == null) return;
+    findItem(client, d.sceneName, d.sceneItemId).then(function (it) {
+      if (!it || obs !== client) return;
+      if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE') {
+        return boxesInScene(client, it.sourceName).then(function (found) {
+          if (found.length === 1) selectFromCanvas(found[0], 'To re-wrap text, resize the box inside the scene “' + it.sourceName + '”.');
+        });
+      }
+      return isBox(client, it.sourceUuid).then(function (y) { if (y) selectFromCanvas(it.sourceUuid, ''); });
+    }).catch(function () { /* the item may be gone already */ });
+  }
+
+  var fitTimers = {};
+  function rewrapOn() { return $('rewrap').checked; }
+
+  function onTransform(client, d) {
+    if (!d || d.sceneItemId == null || !rewrapOn()) return;
+    var key = d.sceneName + '\u0000' + d.sceneItemId;
+    if (fitTimers[key]) root.clearTimeout(fitTimers[key]);
+    fitTimers[key] = root.setTimeout(function () {
+      delete fitTimers[key];
+      if (obs !== client || !rewrapOn()) return;
+      fitItem(client, d.sceneName, d.sceneItemId);
+    }, 400);
+  }
+
+  // A stretched box would squash its text; give it a real size instead so
+  // the text re-wraps, and put the scale back to 1 (keeping any flip).
+  function fitItem(client, sceneName, sceneItemId) {
+    findItem(client, sceneName, sceneItemId).then(function (it) {
+      if (!it) return null;
+      return isBox(client, it.sourceUuid).then(function (y) {
+        if (!y) return null;
+        return client.call('GetSceneItemTransform', { sceneName: sceneName, sceneItemId: sceneItemId }).then(function (r) {
+          var fit = STO.fitFromTransform(r.sceneItemTransform || {});
+          if (!fit || fit.width < 1 || fit.height < 1) return null;
+          return client.call('SetInputSettings', { inputUuid: it.sourceUuid, inputSettings: { width: fit.width, height: fit.height } }).then(function () {
+            return client.call('SetSceneItemTransform', { sceneName: sceneName, sceneItemId: sceneItemId,
+              sceneItemTransform: { scaleX: fit.scaleX, scaleY: fit.scaleY, boundsType: fit.boundsType } });
+          });
+        });
+      });
+    }).catch(function (err) {
+      setMsg('canvas-msg', 'Could not re-wrap the box: ' + (err && err.message), 'bad');
+    });
+  }
+
+  $('rewrap').addEventListener('change', function () { save({ rewrap: $('rewrap').checked }); });
 
   // ---- start --------------------------------------------------------------
 

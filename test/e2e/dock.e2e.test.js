@@ -262,3 +262,84 @@ test('dock and caption box together: a style change shows on the box', async (t)
   await box.waitForFunction(() => getComputedStyle(document.querySelector('#text')).fontSize === '72px', null, { timeout: 3000 });
   if (process.env.DOCK_SCREENSHOT) await dock.screenshot({ path: process.env.DOCK_SCREENSHOT, fullPage: true });
 });
+
+test('caption dock follows the canvas', async (t) => {
+  const tf = (w, h) => ({ sourceWidth: w, sourceHeight: h, width: w, height: h, scaleX: 1, scaleY: 1, positionX: 0, positionY: 880, boundsType: 'OBS_BOUNDS_NONE', boundsWidth: 0, boundsHeight: 0 });
+  const state = {
+    inputs: [
+      { inputName: 'Lower third', inputUuid: 'c1', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', width: 1920, height: 200, wctcCaptions: { rev: 1 } } },
+      { inputName: 'Full screen', inputUuid: 'c2', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', width: 1920, height: 1080, wctcCaptions: { rev: 1 } } },
+      { inputName: 'Camera', inputUuid: 'cam', inputKind: 'av_capture_input', inputSettings: {} },
+    ],
+    scenes: {
+      Main: [
+        { sceneItemId: 1, sourceName: 'Lower third', sourceUuid: 'c1', sceneItemTransform: tf(1920, 200) },
+        { sceneItemId: 2, sourceName: 'Full screen', sourceUuid: 'c2', sceneItemTransform: tf(1920, 1080) },
+        { sceneItemId: 3, sourceName: 'Camera', sourceUuid: 'cam', sceneItemTransform: tf(1920, 1080) },
+      ],
+      Wide: [{ sceneItemId: 1, sourceName: 'Lower third', sourceUuid: 'c1', sceneItemTransform: tf(1920, 200) }],
+      'Captions scene': [{ sceneItemId: 1, sourceName: 'Lower third', sourceUuid: 'c1', sceneItemTransform: tf(1920, 200) }],
+      Show: [{ sceneItemId: 5, sourceName: 'Captions scene', sourceUuid: 's1', sourceType: 'OBS_SOURCE_TYPE_SCENE', sceneItemTransform: tf(1920, 1080) }],
+    },
+  };
+  const obs = await startFakeObs(state);
+  const browser = await chromium.launch();
+  const watcher = new ObsWs({ url: `ws://127.0.0.1:${obs.port}`, eventSubscriptions: EventSub.All, WebSocketImpl: WebSocket });
+  await watcher.connect();
+  t.after(async () => { watcher.close(); await browser.close(); await obs.close(); });
+  const context = await browser.newContext();
+  const { page, errors } = await openDock(context);
+  const current = () => page.evaluate(() => (window.STO_DOCK.current() || {}).inputUuid);
+  const c1 = () => state.inputs[0].inputSettings;
+  const item = (scene, id) => state.scenes[scene].find((i) => i.sceneItemId === id).sceneItemTransform;
+  const waitFor = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await sleep(50); } assert.fail('timed out'); };
+
+  await page.fill('#port', String(obs.port));
+  await page.click('#btn-connect');
+  await page.waitForFunction(() => window.STO_DOCK.boxes().length === 2, null, { timeout: 5000 });
+
+  await t.test('selecting a caption box on the canvas selects it in the dock', async () => {
+    obs.emit('SceneItemSelected', { sceneName: 'Main', sceneItemId: 2 });
+    await waitFor(async () => (await current()) === 'c2');
+    obs.emit('SceneItemSelected', { sceneName: 'Main', sceneItemId: 3 });
+    await sleep(300);
+    assert.equal(await current(), 'c2', 'a camera leaves the picker alone');
+  });
+
+  await t.test('selecting a nested scene holding one box selects it, with a hint', async () => {
+    obs.emit('SceneItemSelected', { sceneName: 'Show', sceneItemId: 5 });
+    await waitFor(async () => (await current()) === 'c1');
+    assert.match(await page.textContent('#canvas-msg'), /resize the box inside the scene “Captions scene”/);
+  });
+
+  await t.test('a box used in several scenes says so', async () => {
+    assert.match(await page.textContent('#shared-note'), /Used in 3 scenes: its size changes everywhere/);
+  });
+
+  await t.test('stretching a box turns into a real size at scale 1', async () => {
+    await watcher.call('SetSceneItemTransform', { sceneName: 'Main', sceneItemId: 1, sceneItemTransform: { scaleX: 0.5, scaleY: 1.5 } });
+    await waitFor(() => c1().width === 960 && item('Main', 1).scaleX === 1);
+    assert.equal(c1().height, 300);
+    assert.equal(item('Main', 1).scaleY, 1);
+    assert.equal(item('Main', 1).boundsType, 'OBS_BOUNDS_NONE');
+  });
+
+  await t.test('a bounding box becomes the real size', async () => {
+    Object.assign(item('Main', 1), { sourceWidth: 960, sourceHeight: 300 });
+    await watcher.call('SetSceneItemTransform', { sceneName: 'Main', sceneItemId: 1, sceneItemTransform: { boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsWidth: 1200, boundsHeight: 180 } });
+    await waitFor(() => c1().width === 1200 && item('Main', 1).boundsType === 'OBS_BOUNDS_NONE');
+    assert.equal(c1().height, 180);
+  });
+
+  await t.test('with re-wrap turned off, nothing changes', async () => {
+    await page.uncheck('#rewrap');
+    Object.assign(item('Main', 1), { sourceWidth: 1200, sourceHeight: 180 });
+    await watcher.call('SetSceneItemTransform', { sceneName: 'Main', sceneItemId: 1, sceneItemTransform: { scaleX: 2, scaleY: 2 } });
+    await sleep(900);
+    assert.equal(c1().width, 1200);
+    assert.equal(item('Main', 1).scaleX, 2);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('wctcDock')).rewrap), false);
+  });
+
+  assert.deepEqual(errors, []);
+});
