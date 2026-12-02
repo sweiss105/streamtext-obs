@@ -100,7 +100,7 @@ test('identity tests try A, B, C and leave the box on the CSS marker when the qu
     if (s.is_local_file && String(s.local_file).includes('?')) via = null;
     else if (!s.is_local_file && String(s.url).startsWith('file://') && s.url.includes('?box=u1')) { via = 'query'; origin = 'null'; }
     else if (s.is_local_file && String(s.css || '').includes('--sto-box:"u1"')) { via = 'css'; origin = 'http://absolute'; }
-    if (via) setTimeout(() => ws.call('BroadcastCustomEvent', { eventData: status({ via, origin, loadId: 'L' + (++n) }) }), 50);
+    if (via) setTimeout(() => ws.call('BroadcastCustomEvent', { eventData: status({ via, origin, loadId: 'L' + (++n) }) }).catch(() => {}), 50);
   });
   await connectDock(page, obs);
   await page.waitForFunction(() => document.querySelector('#box-select').options.length === 1);
