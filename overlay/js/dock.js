@@ -323,14 +323,14 @@
     return raw;
   }
 
-  function queueSave(b, next) {
+  function queueSave(b, next, delay) {
     if (pending && pending.uuid !== b.inputUuid) flushSave();
     next.rev = Math.max(Date.now(), boxSettings(b).rev + 1);
     b.settings[KEY] = next;
     updateEditorView(next);
     pending = { uuid: b.inputUuid, settings: next };
     if (saveTimer) root.clearTimeout(saveTimer);
-    saveTimer = root.setTimeout(flushSave, 100);
+    saveTimer = root.setTimeout(flushSave, delay || 100);
   }
 
   function flushSave() {
@@ -347,10 +347,10 @@
     obs.call('BroadcastCustomEvent', { eventData: { type: 'caption-style', box: p.uuid, settings: p.settings } }).catch(function () {});
   }
 
-  function onEdit() {
+  function onEdit(delay) {
     var b = boxByUuid(selected);
     if (!b) return;
-    queueSave(b, STO.normalizeSettings(readEditor(boxSettings(b))));
+    queueSave(b, STO.normalizeSettings(readEditor(boxSettings(b))), delay);
   }
 
   function renderCopyFrom() {
@@ -382,8 +382,17 @@
     setMsg('box-msg', 'Copied the style of “' + from.inputName + '”.', 'ok');
   }
 
+  // Number fields wait for a pause in typing (so "64" isn't saved as "6"
+  // first, which would flash tiny text on air) and save at once on Enter or
+  // when the field loses focus.
   fields.forEach(function (el) {
-    el.addEventListener(el.dataset.on === 'change' ? 'change' : 'input', onEdit);
+    var t = el.dataset.type;
+    if (t === 'number') {
+      el.addEventListener('input', function () { onEdit(700); });
+      el.addEventListener('change', function () { onEdit(100); });
+    } else {
+      el.addEventListener(el.dataset.on === 'change' ? 'change' : 'input', function () { onEdit(100); });
+    }
   });
   $('btn-copy').addEventListener('click', copyStyle);
   selectListeners.push(function () { flushSave(); fillEditor(); });

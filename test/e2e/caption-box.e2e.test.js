@@ -44,7 +44,7 @@ test('caption box', async (t) => {
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 200 } });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${mock.url}/overlay/captions.html?box=u1&port=${obs.port}`);
+  await page.goto(`${mock.url}/overlay/captions.html?box=u1&port=${obs.port}&errorGraceMs=3000`);
 
   await t.test('shows live captions with the saved style', async () => {
     await page.waitForFunction(() => document.querySelector('#text').textContent.trim().length > 10, null, { timeout: 8000 });
@@ -87,6 +87,16 @@ test('caption box', async (t) => {
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#box')).opacity === '1', null, { timeout: 4000 });
   });
 
+  await t.test('a short StreamText outage keeps the captions on screen; a long one hides them', async () => {
+    mock.setState('unavailable');
+    const seen = [];
+    for (let i = 0; i < 15; i++) { seen.push(await opacityOf(page)); await sleep(100); }
+    assert.ok(seen.every((o) => o === '1'), 'stayed visible during a 1.5 s outage: ' + seen.join(','));
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#box')).opacity === '0', null, { timeout: 5000 });
+    mock.setState('open');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#box')).opacity === '1', null, { timeout: 5000 });
+  });
+
   await t.test('captions keep running when OBS goes away', async () => {
     await obs.close();
     const before = await textOf(page);
@@ -116,8 +126,29 @@ test('caption box: tiny box and practice feed without OBS', async (t) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${mock.url}/overlay/captions.html?source=demo&debug=1`);
   await page.waitForFunction(() => document.querySelector('#text').textContent.trim().length > 5, null, { timeout: 5000 });
-  const h = await page.$eval('#window', (el) => el.getBoundingClientRect().height);
-  assert.equal(h, 48 * 1.25, 'one line');
+  const r = await page.$eval('#window', (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, height: b.height }; });
+  assert.equal(r.height, 48 * 1.25, 'one line');
+  assert.ok(Math.abs((r.top + r.bottom) / 2 - 20) < 1, 'a line taller than the box is centred in it: ' + JSON.stringify(r));
+  await page.setViewportSize({ width: 1280, height: 70 });
+  await sleep(100);
+  const r70 = await page.$eval('#window', (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
+  assert.ok(r70.top >= 0 && r70.bottom <= 70, 'a line that fits without the padding is fully inside: ' + JSON.stringify(r70));
   assert.ok(await page.$('#debug'), 'debug badge shows with debug=1');
   assert.deepEqual(errors, []);
+});
+
+test('caption box: OBS settings win over an older cached style', async (t) => {
+  const mock = await startMockServer();
+  const obs = await startFakeObs({
+    inputs: [{ inputName: 'Captions', inputUuid: 'u9', inputKind: 'browser_source', inputSettings: { local_file: '/x/overlay/captions.html', wctcCaptions: { server: mock.url, fontSize: 30, rev: 5 } } }],
+  });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await obs.close(); await mock.close(); });
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    try { localStorage.setItem('wctcCaptions:u9', JSON.stringify({ fontSize: 80, rev: 100 })); } catch (e) { /* ignore */ }
+  });
+  const page = await context.newPage();
+  await page.goto(`${mock.url}/overlay/captions.html?box=u9&port=${obs.port}`);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#text')).fontSize === '30px', null, { timeout: 5000 });
 });

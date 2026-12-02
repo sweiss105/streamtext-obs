@@ -198,6 +198,15 @@ test('caption dock style editor', async (t) => {
     assert.equal(ev.settings.rev, s.rev);
   });
 
+  await t.test('typing a size saves the finished number, not each digit', async () => {
+    const before = settingsWrites().length;
+    await page.fill('#s-fontSize', '');
+    await page.type('#s-fontSize', '56', { delay: 250 });
+    await sleep(1200);
+    const sizes = settingsWrites().slice(before).map((w) => w.data.inputSettings.wctcCaptions.fontSize);
+    assert.deepEqual(sizes, [56]);
+  });
+
   await t.test('switching boxes shows that box and sends nothing', async () => {
     const before = settingsWrites().length;
     await page.selectOption('#box-select', 'c2');
@@ -214,11 +223,11 @@ test('caption dock style editor', async (t) => {
     await page.click('#btn-copy');
     await sleep(400);
     const s = obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions;
-    assert.equal(s.fontSize, 64);
+    assert.equal(s.fontSize, 56);
     assert.equal(s.color, '#ff0000');
     assert.equal(s.bgOn, false);
     assert.equal(s.event, 'GRAD');
-    assert.equal(await page.inputValue('#s-fontSize'), '64');
+    assert.equal(await page.inputValue('#s-fontSize'), '56');
   });
 
   await t.test('choosing the practice feed sets source demo', async () => {

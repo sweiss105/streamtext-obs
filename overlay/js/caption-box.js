@@ -8,14 +8,20 @@
   var KEY = STO.SETTINGS_KEY;
   var params = new URLSearchParams(root.location.search);
   var debug = params.get('debug') === '1';
+  // How long a StreamText or network problem may last before the box hides
+  // (the parameter is for tests).
+  var errorGraceMs = parseInt(params.get('errorGraceMs'), 10) || 10000;
+  var BUFFER_CHARS = 10000;
   var loadId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 
   var renderer = STO.createRenderer(root.document.body);
-  var buffer = new STO.CaptionBuffer({});
+  var buffer = new STO.CaptionBuffer({ maxChars: BUFFER_CHARS });
   var settings = null;
   var feed = null;
   var feedKey = '';
   var feedState = 'waiting';
+  var troubleSince = null;
+  var troubleTimer = null;
   var identity = { box: null, via: null };
   var ws = null;
   var conn = 'off';
@@ -35,11 +41,15 @@
   }
 
   // Apply incoming settings when they are newer, or the same revision with
-  // different content (a fresh box at rev 0, or a re-save).
-  function offer(raw) {
+  // different content (a fresh box at rev 0, or a re-save). What OBS holds
+  // when we (re)connect always wins, whatever its revision: a cached style
+  // or an older scene collection must not override it.
+  function offer(raw, fromObs) {
     if (!raw || typeof raw !== 'object') return;
     var next = STO.normalizeSettings(raw);
-    if (settings) {
+    if (settings && fromObs) {
+      if (JSON.stringify(next) === JSON.stringify(settings)) return;
+    } else if (settings) {
       if (next.rev < settings.rev) return;
       if (next.rev === settings.rev && JSON.stringify(next) === JSON.stringify(settings)) return;
     }
@@ -68,11 +78,12 @@
 
   function restartFeed() {
     if (feed) feed.stop();
-    buffer = new STO.CaptionBuffer({});
+    buffer = new STO.CaptionBuffer({ maxChars: BUFFER_CHARS });
     feedState = 'waiting';
+    setTrouble(false);
     var handlers = {
       onEntries: function (entries) { if (buffer.push(entries)) render(); },
-      onStatus: function (s) { feedState = s; render(); sendStatus(); }
+      onStatus: function (s) { feedState = s; setTrouble(s === 'error' || s === 'unavailable'); render(); sendStatus(); }
     };
     if (settings.source === 'demo') {
       feed = STO.createDemoFeed(handlers);
@@ -84,10 +95,28 @@
     feed.start();
   }
 
+  // A blip (a timeout, one 503) keeps the last captions on screen; only a
+  // problem that lasts errorGraceMs hides them.
+  function setTrouble(on) {
+    if (!on) {
+      troubleSince = null;
+      if (troubleTimer) { root.clearTimeout(troubleTimer); troubleTimer = null; }
+      return;
+    }
+    if (troubleSince !== null) return;
+    troubleSince = Date.now();
+    troubleTimer = root.setTimeout(function () { troubleTimer = null; render(); }, errorGraceMs + 20);
+  }
+
+  function showing() {
+    if (feedState === 'live') return true;
+    return troubleSince !== null && Date.now() - troubleSince < errorGraceMs;
+  }
+
   function render() {
     var text = STO.cleanText(buffer.text());
     renderer.setText(text);
-    renderer.setActive(feedState === 'live' && text.trim() !== '');
+    renderer.setActive(showing() && text.trim() !== '');
     updateBadge();
   }
 
@@ -129,7 +158,7 @@
       updateBadge();
       return client.call('GetInputSettings', { inputUuid: id.box }).then(function (r) {
         var saved = r && r.inputSettings && r.inputSettings[KEY];
-        offer(saved && typeof saved === 'object' ? saved : {});
+        offer(saved && typeof saved === 'object' ? saved : {}, true);
       }, function () {
         conn = 'connected (source not found)';
         startWithFallback();

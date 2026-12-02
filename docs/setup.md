@@ -34,6 +34,8 @@ The dock and the caption boxes talk to OBS through it.
    ```
 
 4. Click Apply, then drag the dock wherever you like (it scrolls if it's short).
+
+   **Keep the dock open** (docked, or as a tab next to another dock). OBS stops a dock's page while the dock is closed. Captions on air keep running without it, but style changes and the automatic re-wrap after resizing only happen while the dock is open.
 5. **If macOS asks whether OBS may access files in your Documents folder, click Allow.** Without it the dock and the boxes stay blank. (If you said no earlier: System Settings → Privacy & Security → Files and Folders → OBS → turn on Documents, then restart OBS.)
 
 ## 4. Connect and add a caption box
@@ -82,11 +84,12 @@ All three work; use whichever suits the show.
 
 ## 8. Troubleshooting
 
+- **The captions froze, then disappeared.** The box keeps the last captions on screen through short network or StreamText problems, and hides them if the problem lasts more than 10 seconds. They come back by themselves when the feed does.
 - **The box is blank.** Usually normal: nothing shows until the captioner starts writing in the event. Check the dot in the dock. Grey means the event isn't active yet; to check the box works at all, switch **Source** to **Practice feed** for a moment.
 - **The dock says "Wrong password".** Open **OBS connection** at the top of the dock, paste the password from **Tools → WebSocket Server Settings → Show Connect Info**, and click Connect.
 - **The dock says "Can't reach OBS".** The WebSocket server is off: see step 2.
 - **The dot is red, "Box not connected".** The box isn't talking to the dock. Check that the box is in a scene and its eye icon is on; then right-click the box → **Properties** and click **Refresh cache of current page**. Captions on screen keep running even when this happens; only style changes wait until it reconnects.
-- **I resized the box and the text is squashed.** Re-wrapping only works on the box itself. If the box is inside a nested scene, resize it inside that scene. Also check **Re-wrap text after resizing on the canvas** is ticked in the dock.
+- **I resized the box and the text is squashed.** The Captions dock must be open for re-wrapping (OBS pauses closed docks); open it and nudge a handle. Re-wrapping also only works on the box itself. If the box is inside a nested scene, resize it inside that scene. Also check **Re-wrap text after resizing on the canvas** is ticked in the dock.
 - **Testing on a computer without OBS or StreamText.** In Terminal, in the `streamtext-obs` folder, run `npm run mock` (needs Node.js). It prints a **Caption box** address; open it in Chrome or Safari to see a box with practice captions (the `&debug=1` at the end shows a small status badge). The mock can also pretend the event closed: open the **Close event** address it prints.
 
 **Good to know:** each caption source stores the OBS WebSocket password in its **Custom CSS** (a line starting `/*sto*/`), so the box can find OBS by itself. That means the password is saved inside your OBS scene collection. Don't edit or delete that line; the dock rewrites it if it's wrong or missing.

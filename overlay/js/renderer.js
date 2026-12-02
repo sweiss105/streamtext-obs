@@ -8,9 +8,9 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
 
-  var MAX_CHARS = 1500;   // never show more than this
-  var TRIM_TO = 1100;     // when over, cut back to about this many
-  var ANCHOR = 60;        // chars used to find the shown start in new text
+  var SPARE_MAX = 8;    // trim once this many lines sit above the window...
+  var SPARE_KEEP = 2;   // ...back down to this many
+  var ANCHOR = 60;      // chars used to find the shown text again
   var SLIDE_MS = 180;
 
   function createRenderer(container) {
@@ -22,9 +22,13 @@
     win.appendChild(text); box.appendChild(win); container.appendChild(box);
 
     var settings = STO.normalizeSettings({});
-    var shown = '';
+    var visible = 1;      // whole lines the window shows
+    var prevFull = '';    // the last full text we were given
+    var start = 0;        // where the shown text starts in prevFull
+    var shown = '';       // prevFull.slice(start): what #text holds
 
     function height() { return text.getBoundingClientRect().height; }
+    function linePx() { return settings.fontSize * settings.lineHeight; }
 
     function currentOffset() {
       var t = root.getComputedStyle(text).transform;
@@ -32,29 +36,42 @@
       try { return new root.DOMMatrix(t).m42; } catch (e) { return 0; }
     }
 
-    // Index of the first character of the visual line holding char i.
-    function lineStartAt(i) {
+    // Index of the first character on visual line n (0 = top) of #text.
+    function charAtLine(n) {
       var node = text.firstChild;
-      if (!node) return i;
+      if (!node || n <= 0) return 0;
       var range = doc.createRange();
-      function top(k) { range.setStart(node, k); range.setEnd(node, k + 1); var r = range.getClientRects(); return r.length ? r[r.length - 1].top : null; }
-      var t0 = top(i);
-      var k = i;
-      while (k > 0 && k > i - 400) {
-        var t = top(k - 1);
-        if (t !== null && t0 !== null && t < t0 - 1) break;
-        k--;
+      var textTop = text.getBoundingClientRect().top;
+      var target = n * linePx() - linePx() / 2;
+      function topOf(k) {
+        // Some characters (a newline) have no box; use the next one that does.
+        for (var j = k; j < node.length && j < k + 8; j++) {
+          range.setStart(node, j); range.setEnd(node, j + 1);
+          var r = range.getClientRects();
+          if (r.length) return r[r.length - 1].top - textTop;
+        }
+        return Infinity;
       }
-      return k;
+      var lo = 0, hi = node.length;
+      while (lo < hi) {
+        var mid = (lo + hi) >> 1;
+        if (topOf(mid) >= target) hi = mid; else lo = mid + 1;
+      }
+      return lo;
     }
 
     function relayout() {
       var s = settings;
-      var lines = STO.visibleLines(root.innerHeight || container.clientHeight, s);
+      var boxH = root.innerHeight || container.clientHeight;
+      visible = STO.visibleLines(boxH, s);
+      var winH = visible * linePx();
+      // When even one line doesn't fit inside the padding, give up padding
+      // (and centre the line if it is taller than the whole box).
+      var bottom = winH > boxH - 2 * s.padding ? (boxH - winH) / 2 : s.padding;
       win.style.left = s.padding + 'px';
       win.style.right = s.padding + 'px';
-      win.style.bottom = s.padding + 'px';
-      win.style.height = (lines * s.fontSize * s.lineHeight) + 'px';
+      win.style.bottom = bottom + 'px';
+      win.style.height = winH + 'px';
       // Clip the top edge exactly (older lines stay hidden) but let the
       // outline and shadow bleed past the sides and bottom.
       var shadow = s.shadowOn ? Math.max(Math.abs(s.shadowX), Math.abs(s.shadowY)) + s.shadowBlur : 0;
@@ -70,28 +87,30 @@
       relayout();
     }
 
-    function setText(full) {
-      full = String(full || '');
-      // Keep the start of what is already shown, so line breaks stay put.
-      var start = 0;
-      if (shown) {
-        var idx = full.indexOf(shown.slice(0, ANCHOR));
-        if (idx >= 0) start = idx;
+    // Where the shown text starts in the new full text, or -1 if we lost it.
+    // New words and corrections arrive at the end; the caption buffer drops
+    // old text from the front.
+    function locate(full) {
+      if (!shown) return -1;
+      var probe = Math.min(prevFull.length, start + ANCHOR);
+      if (full.length >= probe && full.slice(0, probe) === prevFull.slice(0, probe)) return start;
+      // Some text was dropped from the front: find how much, checking a long
+      // stretch so a repeated phrase can't fool us, and preferring the drop
+      // that matches the change in length.
+      var head = full.slice(0, ANCHOR);
+      var expected = prevFull.length - full.length;
+      var best = -1, bestDist = Infinity;
+      for (var i = prevFull.indexOf(head); i >= 0; i = prevFull.indexOf(head, i + 1)) {
+        var len = Math.min(prevFull.length - i, full.length) - 300;
+        if (len > ANCHOR && prevFull.slice(i, i + len) !== full.slice(0, len)) continue;
+        var dist = Math.abs(i - expected);
+        if (dist < bestDist) { best = i; bestDist = dist; }
       }
-      var next = full.slice(start);
-      if (next === shown) return;
-      var before = shown ? height() : 0;
-      var offset = currentOffset();
-      text.textContent = next;
-      var after = height();
-      if (next.length > MAX_CHARS) {
-        // Cut at the start of a visual line so the lines below don't rewrap.
-        var cut = lineStartAt(next.length - TRIM_TO);
-        if (cut > 0) { next = next.slice(cut); text.textContent = next; }
-      }
-      var grew = next.indexOf(shown.slice(0, ANCHOR)) >= 0 || start > 0 ? after - before : 0;
-      shown = next;
-      var from = offset + Math.max(0, grew);
+      if (best < 0 || best > start) return -1;
+      return start - best;
+    }
+
+    function slide(from) {
       if (from > 0.5) {
         text.style.transition = 'none';
         text.style.transform = 'translateY(' + from + 'px)';
@@ -102,6 +121,30 @@
         text.style.transition = 'none';
         text.style.transform = 'translateY(0px)';
       }
+    }
+
+    function setText(full) {
+      full = String(full || '');
+      var s = locate(full);
+      var continued = s >= 0;
+      if (!continued) s = 0;
+      var next = full.slice(s);
+      if (continued && next === shown) { prevFull = full; start = s; return; }
+      var before = shown ? height() : 0;
+      var offset = currentOffset();
+      text.textContent = next;
+      var after = height();
+      // Keep only a few lines above the window, cutting at the start of a
+      // visual line so the lines below don't re-wrap.
+      var lines = Math.round(after / linePx());
+      if (lines > visible + SPARE_MAX) {
+        var cut = charAtLine(lines - visible - SPARE_KEEP);
+        if (cut > 0 && cut < next.length) { next = next.slice(cut); s += cut; text.textContent = next; }
+      }
+      var grew = continued ? after - before : 0;
+      prevFull = full; start = s; shown = next;
+      // Never slide further than the window is tall.
+      slide(Math.min(offset + Math.max(0, grew), (visible + 1) * linePx()));
     }
 
     function setActive(active) {
