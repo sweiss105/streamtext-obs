@@ -114,3 +114,63 @@ test('identity tests try A, B, C and leave the box on the CSS marker when the qu
   assert.match(s.css, /--sto-box:"u1";--sto-pw:"pw";--sto-port:"\d+";/);
   assert.match(s.css, /^body \{ background-color: rgba\(0, 0, 0, 0\)/, 'keeps the default CSS when the source had none');
 });
+
+test('dock keeps its results after it is closed and reopened', async (t) => {
+  const { obs, ws, page } = await setup(t);
+  await connectDock(page, obs);
+  await page.waitForFunction(() => document.querySelector('#box-select').options.length === 1);
+  await ws.call('BroadcastCustomEvent', { eventData: status() });
+  await page.waitForFunction(() => /via query/.test(document.querySelector('#box-list').textContent));
+  await page.click('#btn-color');
+  await page.waitForFunction(() => document.querySelector('#chip-5').textContent === 'RUNNING');
+  const color = obs.state.inputs[0].inputSettings.kitColor;
+  await ws.call('BroadcastCustomEvent', { eventData: status({ kitColor: color, settingsEvents: 1 }) });
+  await page.waitForFunction(() => document.querySelector('#chip-5').textContent === 'PASS');
+  await page.reload();
+  assert.equal(await page.textContent('#chip-5'), 'PASS');
+  assert.match(await page.$eval('#report', (el) => el.value), /\[PASS\] 5\. .*InputSettingsChanged/);
+  page.once('dialog', (d) => d.accept());
+  await page.click('#btn-clear');
+  assert.equal(await page.textContent('#chip-5'), 'NOT RUN');
+  assert.match(await page.$eval('#report', (el) => el.value), /\[NOT RUN\] 5\. /);
+  await page.reload();
+  assert.equal(await page.textContent('#chip-5'), 'NOT RUN');
+});
+
+test('a source that becomes a kit box later is recognised on the canvas', async (t) => {
+  const obs = await startFakeObs({
+    inputs: [{ inputName: 'Kit Box', inputUuid: 'u1', inputKind: 'browser_source', inputSettings: { is_local_file: true, local_file: '/tmp/x/other.html' } }],
+    scenes: { Main: [{ sceneItemId: 5, sourceName: 'Kit Box', sourceUuid: 'u1', isGroup: false, sceneItemTransform: { sourceWidth: 1920, sourceHeight: 200, scaleX: 1, scaleY: 1 } }] },
+  });
+  const ws = new ObsWs({ url: `ws://127.0.0.1:${obs.port}`, eventSubscriptions: EventSub.All, WebSocketImpl: WebSocket });
+  await ws.connect();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); ws.close(); await obs.close(); });
+  const page = await browser.newPage({ viewport: { width: 360, height: 1400 } });
+  await page.goto(pathToFileURL(DOCK_FILE).href);
+  await page.fill('#port', String(obs.port));
+  await page.click('#btn-connect');
+  await page.waitForSelector('#connect-msg.ok');
+  obs.emit('SceneItemSelected', { sceneName: 'Main', sceneItemId: 5 });
+  await page.waitForFunction(() => /other source/.test(document.querySelector('#sel-log').textContent));
+  await ws.call('SetInputSettings', { inputUuid: 'u1', inputSettings: { local_file: '/tmp/x/kit-box.html' } });
+  await page.click('#btn-refresh');
+  await page.waitForFunction(() => document.querySelector('#box-select').options.length === 1);
+  obs.emit('SceneItemSelected', { sceneName: 'Main', sceneItemId: 5 });
+  await page.waitForFunction(() => document.querySelector('#sel-direct').checked, null, { timeout: 5000 });
+});
+
+test('a kit box created after connecting shows up without Refresh', async (t) => {
+  const obs = await startFakeObs({ inputs: [], scenes: { Main: [] } });
+  const ws = new ObsWs({ url: `ws://127.0.0.1:${obs.port}`, eventSubscriptions: EventSub.All, WebSocketImpl: WebSocket });
+  await ws.connect();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); ws.close(); await obs.close(); });
+  const page = await browser.newPage({ viewport: { width: 360, height: 1400 } });
+  await page.goto(pathToFileURL(DOCK_FILE).href);
+  await page.fill('#port', String(obs.port));
+  await page.click('#btn-connect');
+  await page.waitForSelector('#connect-msg.ok');
+  await ws.call('CreateInput', { sceneName: 'Main', inputName: 'Hand Box', inputKind: 'browser_source', inputSettings: { is_local_file: true, local_file: '/tmp/x/kit-box.html' } });
+  await page.waitForFunction(() => document.querySelector('#box-select').options.length === 1, null, { timeout: 5000 });
+});

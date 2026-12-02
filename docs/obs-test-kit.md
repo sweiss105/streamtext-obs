@@ -29,8 +29,9 @@ Nothing here needs a live StreamText event: the test box plays its own practice 
    ```
 
 4. Click Apply. The dock appears; drag it somewhere tall enough to scroll through.
+5. **If macOS asks whether OBS may access files in your Documents folder, click Allow.** The kit's files live there, so without it the dock and the test box stay blank. (If you said no earlier: System Settings → Privacy & Security → Files and Folders → OBS → turn on Documents, then restart OBS.)
 
-**If the dock stays blank,** write that down: it's check 3. You can still run the rest by opening the same `kit-dock.html` file in Safari or Chrome on the same Mac.
+**If the dock stays blank** even after allowing Documents access, write that down: it's check 3. You can still run the rest by opening the same `kit-dock.html` file in Safari or Chrome on the same Mac.
 
 ## 4. Connect and add a test box
 
@@ -38,7 +39,7 @@ Nothing here needs a live StreamText event: the test box plays its own practice 
 2. In the dock, paste the password into **Password** and click **Connect**. You should see "Connected to OBS 33.0.3…".
 3. Click **Add kit box to current scene**. A box with a dark status panel and rolling practice captions appears on the canvas.
 
-   (To add it by hand instead: **+ → Browser**, tick **Local file**, choose `Documents/streamtext-obs/test-kit/kit-box.html`, width 1920, height 400.)
+   (To add it by hand instead: **+ → Browser**, tick **Local file**, choose `Documents/streamtext-obs/test-kit/kit-box.html`, width 1920, height 400. Then click **Refresh** in the dock.)
 
 ## 5. Run the checks (top to bottom in the dock)
 
@@ -55,7 +56,7 @@ Checks 1 and 2 (StreamText reachable, practice captions showing) fill in on thei
 
 ## 6. Send me the report
 
-Scroll to **9 · Report**, click **Copy**, and paste it into our chat. Add anything that looked wrong, even if the report says PASS. A screenshot of the canvas helps too.
+Scroll to **9 · Report**, click **Copy**, and paste it into our chat. The dock remembers results even when it's closed; to run everything again from scratch later, click **Start over**. Add anything that looked wrong, even if the report says PASS. A screenshot of the canvas helps too.
 
 ## 7. Clean up
 

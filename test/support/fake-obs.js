@@ -9,6 +9,8 @@ const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const EVENT_CATEGORY = {
   CustomEvent: 1,
   InputSettingsChanged: 8,
+  InputCreated: 8,
+  InputRemoved: 8,
   SceneItemSelected: 128,
   SceneItemTransformChanged: 1 << 19,
 };
@@ -154,6 +156,7 @@ class FakeObs {
         const items = this.state.scenes[data.sceneName] || (this.state.scenes[data.sceneName] = []);
         const id = 100 + items.length;
         items.push({ sceneItemId: id, sourceName: data.inputName, sourceUuid: uuid, isGroup: false, sceneItemTransform: { sourceWidth: (data.inputSettings || {}).width || 800, sourceHeight: (data.inputSettings || {}).height || 600, scaleX: 1, scaleY: 1, boundsType: 'OBS_BOUNDS_NONE' } });
+        this.emit('InputCreated', { inputName: data.inputName, inputUuid: uuid, inputKind: data.inputKind, inputSettings: { ...(data.inputSettings || {}) } });
         return { inputUuid: uuid, sceneItemId: id };
       }
       case 'GetInputSettings': {

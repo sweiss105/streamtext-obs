@@ -24,10 +24,28 @@
     return null;
   }
   function setMsg(id, text, cls) { var el = $(id); el.textContent = text || ''; el.className = 'msg' + (cls ? ' ' + cls : ''); }
+  function showChip(n) {
+    var chip = $('chip-' + n);
+    var r = results.checks[n];
+    if (chip && r) { chip.textContent = r.status; chip.className = 'chip ' + r.status; }
+  }
+  // Results are saved so they survive the dock being closed and reopened (check 8).
+  function saveResults() { try { localStorage.setItem('kitResults', JSON.stringify(results)); } catch (e) { /* ignore */ } }
+  function loadResults() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('kitResults') || 'null');
+      if (saved && saved.checks && saved.env) {
+        results = saved;
+        results.env.boxOrigins = results.env.boxOrigins || [];
+        results.env.notes = results.env.notes || [];
+      }
+    } catch (e) { /* ignore */ }
+    Object.keys(results.checks).forEach(showChip);
+  }
   function setCheck(n, status, detail) {
     results.checks[n] = { status: status, detail: detail };
-    var chip = $('chip-' + n);
-    if (chip) { chip.textContent = status; chip.className = 'chip ' + status; }
+    showChip(n);
+    saveResults();
     renderReport();
   }
   function log(id, text) {
@@ -37,7 +55,7 @@
     el.insertBefore(line, el.firstChild);
     while (el.childNodes.length > 10) el.removeChild(el.lastChild);
   }
-  function note(text) { results.env.notes.push(text); renderReport(); }
+  function note(text) { results.env.notes.push(text); saveResults(); renderReport(); }
   function renderReport() { $('report').value = STO.buildReport(results); }
   function selectedBox() { return $('box-select').value || null; }
   function boxByUuid(uuid) { for (var i = 0; i < boxes.length; i++) if (boxes[i].inputUuid === uuid) return boxes[i]; return null; }
@@ -65,7 +83,7 @@
     list.push({ status: s, at: at });
     if (list.length > 50) list.shift();
 
-    if (s.origin && results.env.boxOrigins.indexOf(s.origin) < 0) results.env.boxOrigins.push(s.origin);
+    if (s.origin && results.env.boxOrigins.indexOf(s.origin) < 0) { results.env.boxOrigins.push(s.origin); saveResults(); }
     updateStreamTextCheck(s);
     if (s.demoChars > 0 && !(results.checks[2] && results.checks[2].status === 'PASS')) {
       setCheck(2, 'PASS', s.demoChars + ' characters shown');
@@ -141,6 +159,8 @@
     });
     obs.on('CustomEvent', function (d) { if (d && d.type === 'kit-status') onStatus(d); });
     obs.on('SceneItemSelected', onSelected);
+    obs.on('InputCreated', function (d) { if (d.inputKind === 'browser_source') refreshBoxes(); });
+    obs.on('InputRemoved', function () { refreshBoxes(); });
     obs.on('SceneItemTransformChanged', onTransformChanged);
     obs.on('close', function () {
       setMsg('connect-msg', 'Disconnected from OBS. Press Connect to try again.', 'bad');
@@ -154,6 +174,7 @@
       results.env.obsVersion = v.obsVersion;
       results.env.obsWebSocketVersion = v.obsWebSocketVersion;
       results.env.dockProtocol = location.protocol;
+      saveResults();
       setMsg('connect-msg', 'Connected to OBS ' + v.obsVersion + ' (obs-websocket ' + v.obsWebSocketVersion + ').\nThis dock is loaded from ' + location.protocol, 'ok');
       setCheck(3, 'PASS', 'dock loaded from ' + location.protocol + ', connected to obs-websocket ' + v.obsWebSocketVersion);
       $('btn-connect').disabled = false;
@@ -359,7 +380,7 @@
   // ---------- scene item lookup ----------
   function lookupItem(sceneName, sceneItemId) {
     var key = sceneName + '|' + sceneItemId;
-    if (itemCache[key]) return Promise.resolve(itemCache[key]);
+    if (itemCache[key]) return Promise.resolve(withKitBox(itemCache[key]));
     var inGroup = false;
     return obs.call('GetSceneItemList', { sceneName: sceneName }).catch(function () {
       inGroup = true;
@@ -373,12 +394,20 @@
         sourceName: item.sourceName,
         sourceUuid: item.sourceUuid,
         isGroup: !!item.isGroup,
-        isScene: item.sourceType === 'OBS_SOURCE_TYPE_SCENE' && !item.isGroup,
-        isKitBox: !!(item.sourceUuid && boxByUuid(item.sourceUuid)) || boxes.some(function (b) { return b.inputName === item.sourceName; })
+        isScene: item.sourceType === 'OBS_SOURCE_TYPE_SCENE' && !item.isGroup
       };
       itemCache[key] = info;
-      return info;
+      return withKitBox(info);
     });
+  }
+
+  // Whether an item is a kit box is worked out fresh each time, because the
+  // box list changes (Refresh, new sources) after an item is first seen.
+  function withKitBox(info) {
+    if (!info) return info;
+    var copy = Object.assign({}, info);
+    copy.isKitBox = !!(info.sourceUuid && boxByUuid(info.sourceUuid)) || boxes.some(function (b) { return b.inputName === info.sourceName; });
+    return copy;
   }
 
   // ---------- check 6: selection ----------
@@ -450,6 +479,18 @@
   $('btn-hb-yes').addEventListener('click', function () { setCheck(8, 'PASS', 'heartbeat continued while the dock was closed'); });
   $('btn-hb-no').addEventListener('click', function () { setCheck(8, 'FAIL', 'heartbeat stopped while the dock was closed'); });
   $('btn-copy').addEventListener('click', copyReport);
+  $('btn-clear').addEventListener('click', function () {
+    if (!window.confirm('Clear all test results?')) return;
+    results.checks = {};
+    results.env.boxOrigins = [];
+    results.env.notes = [];
+    streamTextByOrigin = {};
+    for (var n = 1; n <= 9; n++) { var chip = $('chip-' + n); if (chip) { chip.textContent = 'NOT RUN'; chip.className = 'chip'; } }
+    ['sel-direct', 'sel-group', 'sel-nested'].forEach(function (id) { $(id).checked = false; });
+    saveResults();
+    renderReport();
+  });
+  loadResults();
   window.STO_KIT_DOCK = { results: results, note: note };
   renderReport();
   renderBoxList();
