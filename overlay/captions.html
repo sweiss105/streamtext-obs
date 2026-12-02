@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WCTC caption box</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #box { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; opacity: 0; transition: opacity 300ms ease; }
+  #window { position: absolute; overflow: visible; }
+  #text {
+    position: absolute; left: 0; right: 0; bottom: 0; margin: 0;
+    white-space: pre-wrap; overflow-wrap: anywhere; paint-order: stroke fill;
+    -webkit-font-smoothing: antialiased; will-change: transform;
+  }
+  #debug {
+    position: fixed; top: 4px; right: 4px; z-index: 10; padding: 3px 6px; border-radius: 4px;
+    font: 12px/1.3 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #fff; background: rgba(0, 0, 0, 0.7);
+  }
+</style>
+</head>
+<body>
+<script src="js/sha256.js"></script>
+<script src="js/obs-ws.js"></script>
+<script src="js/obs-helpers.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/caption-buffer.js"></script>
+<script src="js/demo-feed.js"></script>
+<script src="js/feed.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/caption-box.js"></script>
+</body>
+</html>

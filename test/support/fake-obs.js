@@ -11,6 +11,9 @@ const EVENT_CATEGORY = {
   InputSettingsChanged: 8,
   InputCreated: 8,
   InputRemoved: 8,
+  InputNameChanged: 8,
+  SceneItemCreated: 128,
+  SceneItemRemoved: 128,
   SceneItemSelected: 128,
   SceneItemTransformChanged: 1 << 19,
 };
@@ -106,6 +109,7 @@ function fail(message, code) { const e = new Error(message); e.code = code; thro
 
 class FakeObs {
   constructor({ password = '', inputs = [], scenes = {} }) {
+    // Pass the same inputs/scenes objects to a restarted server to keep state.
     this.password = password;
     this.salt = 'fake-salt';
     this.state = { inputs, scenes, requests: [] };
@@ -145,6 +149,20 @@ class FakeObs {
       case 'GetInputDefaultSettings':
         if (data.inputKind !== 'browser_source') fail('Unknown input kind', 605);
         return { defaultInputSettings: { width: 800, height: 600, fps: 30, is_local_file: false, url: 'https://obsproject.com/browser-source', css: 'body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }', shutdown: false, restart_when_active: false } };
+      case 'GetSceneList': {
+        // Groups live in state.scenes too; they are the ones some item marks isGroup.
+        const groups = new Set();
+        Object.values(this.state.scenes).forEach((items) => items.forEach((it) => { if (it.isGroup) groups.add(it.sourceName); }));
+        const names = Object.keys(this.state.scenes).filter((n) => !groups.has(n));
+        return { currentProgramSceneName: names[0] || null, currentPreviewSceneName: null, scenes: names.map((n, i) => ({ sceneName: n, sceneIndex: names.length - 1 - i })) };
+      }
+      case 'RemoveInput': {
+        const i = this.findInput(data);
+        this.state.inputs.splice(this.state.inputs.indexOf(i), 1);
+        Object.keys(this.state.scenes).forEach((k) => { this.state.scenes[k] = this.state.scenes[k].filter((it) => it.sourceUuid !== i.inputUuid); });
+        this.emit('InputRemoved', { inputName: i.inputName, inputUuid: i.inputUuid });
+        return undefined;
+      }
       case 'GetCurrentProgramScene':
         return { sceneName: Object.keys(this.state.scenes)[0] || null, currentProgramSceneName: Object.keys(this.state.scenes)[0] || null };
       case 'GetCurrentPreviewScene':
@@ -207,7 +225,7 @@ function startFakeObs(opts = {}) {
     conn.sendJson({ op: 0, d: hello });
   });
   return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(opts.port || 0, '127.0.0.1', () => {
       resolve({
         port: server.address().port,
         state: fake.state,

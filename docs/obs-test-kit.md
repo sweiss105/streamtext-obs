@@ -6,9 +6,14 @@ Nothing here needs a live StreamText event: the test box plays its own practice 
 
 ## 1. Get the files
 
-1. On GitHub, open the `streamtext-obs` repository (the **main** branch).
-2. **Code → Download ZIP.**
-3. Unzip it, rename the folder to **`streamtext-obs`**, and move it into your **Documents** folder.
+1. Download the ZIP straight from this link:
+   **https://github.com/sweiss105/streamtext-obs/archive/refs/heads/main.zip**
+
+   GitHub doesn't keep a ZIP file in the repository; it builds one when you ask. You can also get it from the
+   repository page: click the green **<> Code** button above the file list, then **Download ZIP** at the bottom of
+   the menu that opens.
+2. Your Mac usually unzips it for you in Downloads. The folder is called **`streamtext-obs-main`**.
+3. Rename that folder to **`streamtext-obs`** and move it into your **Documents** folder.
 
    You should end up with `~/Documents/streamtext-obs/test-kit/kit-dock.html`.
 
