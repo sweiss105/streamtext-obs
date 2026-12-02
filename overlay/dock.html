@@ -44,6 +44,16 @@
   .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--off); flex: none; }
   .state[data-state="live"]::before { background: var(--ok); }
   .state[data-state="waiting"]::before, .state[data-state="unavailable"]::before { background: var(--wait); }
+  .state[data-state="sample"] { color: var(--wait); }
+  .state[data-state="sample"]::before { background: var(--wait); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg label { flex: 1; margin: 0; position: relative; }
+  .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .seg span { display: block; text-align: center; padding: 7px 4px; color: var(--muted); background: var(--bg); cursor: pointer; font-weight: 600; font-size: 13px; }
+  .seg input:checked + span { background: var(--accent); color: #fff; }
+  .seg .sample input:checked + span { background: var(--wait); color: #1d1f26; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #advanced { margin-top: 8px; }
   .state[data-state="not-authorized"]::before, .state[data-state="error"]::before, .state[data-state="stale"]::before { background: var(--bad); }
 </style>
 </head>
@@ -76,6 +86,23 @@
 
 <div id="editor">
 <fieldset disabled>
+<section>
+  <h2>Captions</h2>
+  <div class="seg" role="radiogroup" aria-label="What the box shows">
+    <label><input type="radio" name="source" id="s-source-live" value="streamtext" data-key="source" data-type="radio"><span>Live StreamText</span></label>
+    <label class="sample"><input type="radio" name="source" id="s-source-demo" value="demo" data-key="source" data-type="radio"><span>Sample text</span></label>
+  </div>
+  <div id="row-event"><label for="s-event">Event name</label><input id="s-event" type="text" data-key="event" data-on="change" spellcheck="false"></div>
+  <div id="row-practice">
+    <p class="hint">Rolls sample WCTC captions so you can set up before the captioner starts. Switch back to Live StreamText before the show.</p>
+    <label class="inline"><input id="s-practiceClosed" type="checkbox" data-key="practiceClosed" data-type="bool"> Pretend the event is closed (box hides)</label>
+  </div>
+  <button id="btn-source-all" class="secondary">Use for every box</button>
+  <details id="advanced"><summary>Advanced</summary>
+    <label for="s-server">Feed server (blank = StreamText)</label>
+    <input id="s-server" type="text" data-key="server" data-on="change" placeholder="https://www.streamtext.net" spellcheck="false">
+  </details>
+</section>
 <section>
   <h2>Text</h2>
   <label for="s-fontFamily">Font</label>
@@ -130,17 +157,6 @@
   </div>
 </section>
 
-<section>
-  <h2>Captions</h2>
-  <label for="s-source">Source</label>
-  <select id="s-source" data-key="source"><option value="streamtext">StreamText event</option><option value="demo">Practice feed</option></select>
-  <div id="row-event"><label for="s-event">Event name</label><input id="s-event" type="text" data-key="event" data-on="change" spellcheck="false"></div>
-  <div id="row-practice"><label class="inline"><input id="s-practiceClosed" type="checkbox" data-key="practiceClosed" data-type="bool"> Pretend the event is closed (box hides)</label></div>
-  <details id="advanced"><summary>Advanced</summary>
-    <label for="s-server">Feed server (blank = StreamText)</label>
-    <input id="s-server" type="text" data-key="server" data-on="change" placeholder="https://www.streamtext.net" spellcheck="false">
-  </details>
-</section>
 
 <section>
   <h2>Copy style</h2>

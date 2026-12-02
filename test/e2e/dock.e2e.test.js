@@ -230,11 +230,30 @@ test('caption dock style editor', async (t) => {
     assert.equal(await page.inputValue('#s-fontSize'), '56');
   });
 
-  await t.test('choosing the practice feed sets source demo', async () => {
-    await page.selectOption('#s-source', 'demo');
+  await t.test('the sample text switch sets source demo and marks the box', async () => {
+    assert.equal(await page.isChecked('#s-source-live'), true);
+    await page.check('#s-source-demo');
     await sleep(400);
     assert.equal(obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions.source, 'demo');
     assert.ok(await page.isVisible('#s-practiceClosed'));
+    assert.ok(!(await page.isVisible('#s-event')), 'no event name while on sample text');
+    const label = await page.$eval('#box-select option[value="c2"]', (o) => o.textContent);
+    assert.match(label, /sample text/i);
+  });
+
+  await t.test('"use for every box" switches all boxes, keeping their styles', async () => {
+    await page.click('#btn-source-all');
+    await sleep(400);
+    const c1 = obs.state.inputs.find((i) => i.inputUuid === 'c1').inputSettings.wctcCaptions;
+    assert.equal(c1.source, 'demo');
+    assert.equal(c1.event, 'WCTC');
+    assert.equal(c1.color, '#ff0000');
+    assert.match(await page.$eval('#box-select option[value="c1"]', (o) => o.textContent), /sample text/i);
+    await page.check('#s-source-live');
+    await page.click('#btn-source-all');
+    await sleep(400);
+    assert.equal(obs.state.inputs.find((i) => i.inputUuid === 'c1').inputSettings.wctcCaptions.source, 'streamtext');
+    assert.equal(obs.state.inputs.find((i) => i.inputUuid === 'c2').inputSettings.wctcCaptions.source, 'streamtext');
   });
 
   await t.test('background opacity is a percentage', async () => {
@@ -269,6 +288,11 @@ test('dock and caption box together: a style change shows on the box', async (t)
   await dock.waitForFunction(() => document.querySelector('#box-state').dataset.state === 'live', null, { timeout: 8000 });
   await dock.fill('#s-fontSize', '72');
   await box.waitForFunction(() => getComputedStyle(document.querySelector('#text')).fontSize === '72px', null, { timeout: 3000 });
+  // Switch to sample text: the box rolls practice captions and the dock warns.
+  await dock.check('#s-source-demo');
+  await dock.waitForFunction(() => document.querySelector('#box-state').dataset.state === 'sample', null, { timeout: 8000 });
+  assert.match(await dock.textContent('#box-state'), /sample text.*not live/i);
+  await box.waitForFunction(() => getComputedStyle(document.querySelector('#box')).opacity === '1', null, { timeout: 8000 });
   if (process.env.DOCK_SCREENSHOT) await dock.screenshot({ path: process.env.DOCK_SCREENSHOT, fullPage: true });
 });
 

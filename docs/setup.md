@@ -64,8 +64,9 @@ Nothing shows in the box until captions are coming in; see step 6 to try it out 
 
 ## 6. Before a show
 
-- **Event name:** under **Captions**, check the **Event name** is the StreamText event the captioner is using (usually `WCTC`), then press Return.
-- **Rehearse without a captioner:** set **Source** to **Practice feed**. The box rolls sample WCTC captions so you can set up the look. Tick **Pretend the event is closed** to see what happens between sessions (the box fades out). **Set Source back to StreamText event before you go live.**
+- **Event name:** under **Captions** (with **Live StreamText** selected), check the **Event name** is the StreamText event the captioner is using (usually `WCTC`), then press Return.
+- **Set up before the captioner starts:** the captioner often opens the event only about 15 minutes before the show. Until then, flip the switch at the top of the dock's **Captions** section to **Sample text**: the box rolls sample WCTC captions, so you can place, size and style it. **Use for every box** puts all your boxes on sample text (or back on live) at once. While a box is on sample text, the dock shows **SAMPLE TEXT** next to its name and an amber "not live" warning. Tick **Pretend the event is closed** to see what happens between sessions (the box fades out).
+- **Before you go live, flip back to Live StreamText** (and click **Use for every box** if you switched them all).
 - The dot under the box menu tells you what the selected box is doing:
   - **Green:** live, captions are coming in.
   - **Amber:** waiting for captions, or StreamText is briefly unavailable (it keeps retrying).
@@ -85,7 +86,7 @@ All three work; use whichever suits the show.
 ## 8. Troubleshooting
 
 - **The captions froze, then disappeared.** The box keeps the last captions on screen through short network or StreamText problems, and hides them if the problem lasts more than 10 seconds. They come back by themselves when the feed does.
-- **The box is blank.** Usually normal: nothing shows until the captioner starts writing in the event. Check the dot in the dock. Grey means the event isn't active yet; to check the box works at all, switch **Source** to **Practice feed** for a moment.
+- **The box is blank.** Usually normal: nothing shows until the captioner starts writing in the event. Check the dot in the dock. Grey means the event isn't active yet; to check the box works at all, flip the switch to **Sample text** for a moment.
 - **The dock says "Wrong password".** Open **OBS connection** at the top of the dock, paste the password from **Tools → WebSocket Server Settings → Show Connect Info**, and click Connect.
 - **The dock says "Can't reach OBS".** The WebSocket server is off: see step 2.
 - **The dot is red, "Box not connected".** The box isn't talking to the dock. Check that the box is in a scene and its eye icon is on; then right-click the box → **Properties** and click **Refresh cache of current page**. Captions on screen keep running even when this happens; only style changes wait until it reconnects.

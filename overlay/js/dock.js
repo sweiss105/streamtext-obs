@@ -188,7 +188,8 @@
   // ---- picker and status --------------------------------------------------
 
   function label(b) {
-    return b.inputName + (b.scenes.length ? ' · in ' + b.scenes.join(', ') : ' · not in any scene');
+    var sample = b.settings[KEY] && b.settings[KEY].source === 'demo' ? ' · SAMPLE TEXT' : '';
+    return b.inputName + sample + (b.scenes.length ? ' · in ' + b.scenes.join(', ') : ' · not in any scene');
   }
 
   function renderPicker() {
@@ -241,6 +242,11 @@
     if (!st || Date.now() - st.at > staleMs) {
       el.dataset.state = 'stale';
       el.textContent = 'Box not connected: it isn’t reporting. Is it in a scene, and is OBS’s WebSocket server on?';
+      return;
+    }
+    if (st.source === 'demo') {
+      el.dataset.state = 'sample';
+      el.textContent = 'Showing sample text (not live). Switch to Live StreamText before the show.';
       return;
     }
     el.dataset.state = st.state;
@@ -300,6 +306,7 @@
     fields.forEach(function (el) {
       var v = s[el.dataset.key];
       if (el.dataset.type === 'bool') el.checked = !!v;
+      else if (el.dataset.type === 'radio') el.checked = el.value === v;
       else if (el.dataset.type === 'percent') el.value = String(Math.round(v * 100));
       else el.value = String(v);
     });
@@ -315,6 +322,7 @@
     fields.forEach(function (el) {
       var k = el.dataset.key, type = el.dataset.type;
       if (type === 'bool') raw[k] = el.checked;
+      else if (type === 'radio') { if (el.checked) raw[k] = el.value; }
       else if (type === 'number' || type === 'percent') {
         var n = parseFloat(el.value);
         if (isFinite(n)) raw[k] = type === 'percent' ? n / 100 : n;
@@ -328,6 +336,7 @@
     next.rev = Math.max(Date.now(), boxSettings(b).rev + 1);
     b.settings[KEY] = next;
     updateEditorView(next);
+    updateLabel(b);
     pending = { uuid: b.inputUuid, settings: next };
     if (saveTimer) root.clearTimeout(saveTimer);
     saveTimer = root.setTimeout(flushSave, delay || 100);
@@ -337,14 +346,40 @@
     if (saveTimer) { root.clearTimeout(saveTimer); saveTimer = null; }
     var p = pending;
     pending = null;
-    if (!p) return;
+    if (p) sendSettings(p.uuid, p.settings);
+  }
+
+  function sendSettings(uuid, settings) {
     if (!connected()) { setMsg('box-msg', 'Not connected to OBS, so that change wasn’t saved.', 'bad'); return; }
     var patch = {};
-    patch[KEY] = p.settings;
-    obs.call('SetInputSettings', { inputUuid: p.uuid, inputSettings: patch }).catch(function (err) {
+    patch[KEY] = settings;
+    obs.call('SetInputSettings', { inputUuid: uuid, inputSettings: patch }).catch(function (err) {
       setMsg('box-msg', 'Could not save the style: ' + (err && err.message), 'bad');
     });
-    obs.call('BroadcastCustomEvent', { eventData: { type: 'caption-style', box: p.uuid, settings: p.settings } }).catch(function () {});
+    obs.call('BroadcastCustomEvent', { eventData: { type: 'caption-style', box: uuid, settings: settings } }).catch(function () {});
+  }
+
+  function updateLabel(b) {
+    var o = root.document.querySelector('#box-select option[value="' + b.inputUuid + '"]');
+    if (o) o.textContent = label(b);
+  }
+
+  // Put every box on the source the selected box uses (live or sample).
+  function sourceForAll() {
+    var cur = boxByUuid(selected);
+    if (!cur) return;
+    flushSave();
+    var source = boxSettings(cur).source;
+    boxes.forEach(function (b) {
+      var s = boxSettings(b);
+      if (s.source === source) return;
+      var next = STO.normalizeSettings(Object.assign({}, s, { source: source }));
+      next.rev = Math.max(Date.now(), s.rev + 1);
+      b.settings[KEY] = next;
+      updateLabel(b);
+      sendSettings(b.inputUuid, next);
+    });
+    setMsg('box-msg', source === 'demo' ? 'Every box now shows sample text.' : 'Every box now shows live StreamText captions.', 'ok');
   }
 
   function onEdit(delay) {
@@ -395,6 +430,7 @@
     }
   });
   $('btn-copy').addEventListener('click', copyStyle);
+  $('btn-source-all').addEventListener('click', sourceForAll);
   selectListeners.push(function () { flushSave(); fillEditor(); });
 
   // ---- canvas: follow selection, re-wrap after resizing --------------------
