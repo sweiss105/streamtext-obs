@@ -91,13 +91,14 @@
     // New words and corrections arrive at the end; the caption buffer drops
     // old text from the front.
     function locate(full) {
-      if (!shown) return -1;
+      if (!shown || !full) return -1;
       var probe = Math.min(prevFull.length, start + ANCHOR);
       if (full.length >= probe && full.slice(0, probe) === prevFull.slice(0, probe)) return start;
       // Some text was dropped from the front: find how much, checking a long
       // stretch so a repeated phrase can't fool us, and preferring the drop
       // that matches the change in length.
       var head = full.slice(0, ANCHOR);
+      if (!head) return -1;
       var expected = prevFull.length - full.length;
       var best = -1, bestDist = Infinity;
       for (var i = prevFull.indexOf(head); i >= 0; i = prevFull.indexOf(head, i + 1)) {

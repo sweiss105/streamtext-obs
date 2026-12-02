@@ -114,3 +114,19 @@ test('a repeated phrase, and text dropped from the front, never make the caption
   }
   assert.ok(worst <= 2 * 48 * 1.25, `slid by ${worst}px; at most two lines expected`);
 });
+
+test('clearing the text (a new event or source) and starting again works', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await rendererPage(browser, { width: 1280, height: 200 }, {});
+  const result = await Promise.race([
+    page.evaluate(() => {
+      window.step('AN OPPORTUNITY FOR STUDENTS TO HEAR ABOUT THE PROGRAMS');
+      window.step('');
+      window.step('PRACTICE');
+      return document.querySelector('#text').textContent;
+    }),
+    new Promise((r) => setTimeout(() => r('hung'), 5000)),
+  ]);
+  assert.equal(result, 'PRACTICE');
+});
