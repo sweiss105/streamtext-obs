@@ -1,0 +1,10 @@
+{
+  "name": "streamtext-obs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StreamText caption boxes for OBS",
+  "scripts": {
+    "test": "node --test test/",
+    "test:e2e": "node --test test/e2e/"
+  }
+}
